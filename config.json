@@ -1,0 +1,30 @@
+{
+  "displayName": "scVI Integration (finetuning)",
+  "description": "Integrate single-cell datasets with scVI, scANVI or totalVI trained from scratch on your cells, with live loss curves, run comparison in Experiments, and a predictor that maps new cells onto the model it trained. The model follows the inputs: protein features give totalVI, a cell type column gives scANVI, otherwise scVI.",
+  "gpuType": "T4",
+  "memory": "24Gi",
+  "cpu": 4,
+  "inputs": [
+    {"name": "countsFile", "type": "file", "extension": ["h5ad", "h5", "zip"], "required": true,
+     "displayName": "Count Matrix",
+     "descr": "Your single-cell data: an .h5ad file, a 10x Genomics .h5 file, or a zipped 10x folder with the matrix, barcodes and features files. It must hold raw counts. Up to 5 GB."},
+    {"name": "batchColumn", "type": "text", "required": false, "displayName": "Batch Column",
+     "descr": "The cell information column that says which sample or batch each cell came from. Differences between batches are removed. Leave blank if all cells are one batch."},
+    {"name": "labelColumn", "type": "text", "required": false, "displayName": "Cell Type Column",
+     "descr": "The cell information column with known cell types. The model then learns these types and predicts a type for every cell, including cells left blank. Leave blank to integrate without cell types."},
+    {"name": "geneColumn", "type": "text", "required": false, "displayName": "Gene Name Column",
+     "descr": "Leave blank to use the file's gene names. To use another gene name column instead, for example one holding Ensembl IDs, choose it here."},
+    {"name": "countsLayer", "type": "text", "required": false, "displayName": "Counts Layer",
+     "descr": "The layer that holds raw counts in an .h5ad file. Leave blank to find the raw counts automatically."},
+    {"name": "denoisedExpression", "type": "boolean", "default": false, "displayName": "Add Denoised Expression",
+     "descr": "Also save the model's cleaned-up expression of the genes it learned from, with batch differences and noise removed, in the results file."},
+    {"name": "compareGroups", "type": "boolean", "default": false, "displayName": "Compare Two Groups",
+     "descr": "Find the genes that differ between two groups of cells, such as two conditions or two cell types, after removing batch differences. Fill in the group column and the first group."},
+    {"name": "conditionColumn", "type": "text", "required": false, "displayName": "Group Column",
+     "descr": "Used when comparing two groups: the cell information column that holds the groups to compare."},
+    {"name": "group1", "type": "text", "required": false, "displayName": "First Group",
+     "descr": "Used when comparing two groups: the value in the group column for the first group of cells."},
+    {"name": "group2", "type": "text", "required": false, "displayName": "Second Group",
+     "descr": "Used when comparing two groups: the value in the group column for the second group. Leave blank to compare the first group with every other cell."}
+  ]
+}
