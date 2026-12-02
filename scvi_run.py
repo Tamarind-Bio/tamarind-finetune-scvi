@@ -741,6 +741,7 @@ def _query_batches(names, n_cells, reference_batches):
         out = np.array([prefix + str(b) for b in labels], dtype=object)
         if taken.isdisjoint(out):
             return out.astype(str)
+        prefix = "_" + prefix
 
 def _query_proteins(working, info):
     wanted = info.get("proteins") or []

@@ -6,10 +6,12 @@ skipped when it is not installed (CI installs only the SDK and numpy/pandas/scip
 the training and predictor tests run wherever `pip install scvi-tools==1.4.2` was done, which is the image's pin).
 """
 
+import contextlib
 import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -97,6 +99,42 @@ def test_settings_follow_the_built_in_forms_defaults_and_bounds():
                 {"denoisedExpression": "maybe"}):
         with pytest.raises(scvi_run.InputError):
             scvi_run.integrate_settings(bad)
+
+
+@contextlib.contextmanager
+def _within(seconds):
+    """Fail instead of hanging: a loop that never advances would otherwise sit until the CI job times out."""
+    if not hasattr(signal, "SIGALRM"):
+        pytest.skip("needs SIGALRM")
+
+    def expired(signum, frame):
+        raise TimeoutError(f"still running after {seconds} s")
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+@pytest.mark.parametrize(
+    ("names", "reference", "expected"),
+    [
+        (None, ["reference"], ["query", "query"]),  # no batch column, the common case
+        (["a", "b"], ["reference"], ["query: a", "query: b"]),
+        (None, ["query"], ["_query", "_query"]),  # a reference trained with a batch named "query": the prefix must grow
+        (None, ["query", "_query"], ["__query", "__query"]),
+        (["a", "b"], ["query: b"], ["_query: a", "_query: b"]),  # one collision lengthens the prefix of every label
+        (["a", "a"], ["query: a", "_query: a"], ["__query: a", "__query: a"]),
+    ],
+)
+def test_query_batches_never_equal_a_reference_batch(names, reference, expected):
+    with _within(10):
+        out = scvi_run._query_batches(names, 2, reference)
+    assert list(out) == expected
+    assert not set(out) & set(reference)  # load_query_data trains weights only for batches the reference lacks
 
 
 def test_build_job_refuses_what_the_built_in_staging_refuses(tmp_path):
@@ -206,6 +244,9 @@ def test_training_reports_what_the_platform_reads(trained, kind):
     assert {d["role"]: d["rows"] for d in datasets} == {"train": 324, "validation": 36}
     for name in ("results.h5ad", "embeddings.npy", "cells.csv", "summary.json"):
         assert (run_dir / name).exists()
+    # Only scANVI has a classifier: a totalVI run keeps its cell types for the predictor and labels no training cell (README).
+    labelled = [c for c in pd.read_csv(run_dir / "cells.csv").columns if c.endswith("_label")]
+    assert labelled == (["scanvi_label"] if kind == "scANVI" else [])
 
 
 @needs_scvi

@@ -16,11 +16,13 @@ You upload a count matrix (raw counts) and, optionally, a batch column and a cel
 | a **Cell Type Column** is given | **scANVI** (scVI pre-training, then 20 classifier epochs on the labels) |
 | otherwise | **scVI** (removes batch differences when a **Batch Column** is given) |
 
-The deliverable of a run is `results.h5ad` (every input gene, the integrated embedding `X_<model>`, a UMAP, cell type
-predictions and scores when a cell type column was given), plus `embeddings.npy`, `cells.csv` (cell_id, UMAP, labels),
+The deliverable of a run is `results.h5ad` (every input gene, the integrated embedding `X_<model>`, a UMAP, and for scANVI a
+cell type prediction and score for every cell), plus `embeddings.npy`, `cells.csv` (cell_id, UMAP, scANVI labels),
 `summary.json`, and, if asked, `differential_expression.csv`. They are written to the run's output folder next to the model.
 The registered **model** is the trained scVI-tools model folder (`model.pt` and `tamarind_reference.json`, and for a totalVI
-model trained with cell types, the reference latent space and labels).
+model trained with cell types, the reference latent space and labels). A totalVI run does not label its own cells (totalVI
+has no classifier, as in the built-in tool): the cell types are kept so that the predictor can label new cells by their
+nearest labelled neighbours.
 
 **Input formats.** `countsFile`: an `.h5ad` file (AnnData, cells x genes), a 10x Genomics `.h5` file
 (`filtered_feature_bc_matrix.h5`), or a `.zip` of a 10x MTX folder (`matrix.mtx(.gz)`, `barcodes.tsv(.gz)`,
@@ -104,6 +106,8 @@ Only changes the platform forces or that tracking needs:
 - **Left out:** the job-page viewer store (`results.zarr.zip`) and `history.json`, which are keyed to built-in job types and the
   old curve reader; the input checks that the built-in does in its staging step
   (extension, 5 GB, settings ranges) run in the script instead.
+- **totalVI with a cell type column** writes no label columns for the training cells, exactly as the built-in tool does (its form text for
+  the cell type column says it predicts a type for every cell, which holds for scANVI only); this tool's text says so.
 - **Predictor:** the model's inputs `countsFile`, `batchColumn`, `geneColumn`, `countsLayer`, `epochs` keep the built-in form's names.
   The built-in output files are not declared as typed outputs (the platform has no output type for `.h5ad` or `.npy`).
 

@@ -4,8 +4,8 @@ Port of the built-in `scvi` tool (tamarind-utils @ 902329d6f: run_scripts/run_sc
 through tm_track. The training itself lives in scvi_run.py (vendored, same algorithm and defaults); this file holds the
 decorators, the reporting hooks and the predictor.
 
-The deliverable of an integration run is results.h5ad (every input gene, the integrated embedding, a UMAP, cell type
-predictions when a cell type column is given), written to the run folder next to the model. The registered model is the
+The deliverable of an integration run is results.h5ad (every input gene, the integrated embedding, a UMAP, and for scANVI
+cell type predictions), written to the run folder next to the model. The registered model is the
 trained scVI-tools model: scvi_run.map_query() (the predictor) maps new cells onto it.
 """
 
