@@ -7,7 +7,7 @@
   "inputs": [
     {"name": "countsFile", "type": "file", "extension": ["h5ad", "h5", "zip"], "required": true,
      "displayName": "Count Matrix",
-     "descr": "Your single-cell data: an .h5ad file, a 10x Genomics .h5 file, or a zipped 10x folder with the matrix, barcodes and features files. It must hold raw counts. Up to 5 GB."},
+     "descr": "Your single-cell data: an .h5ad file, a 10x Genomics .h5 file, or a zipped 10x folder with the matrix, barcodes and features files. It must hold raw counts. Up to 5 GB, and a file that expands to more than 5 GB when loaded (compressed matrices do) is refused."},
     {"name": "batchColumn", "type": "text", "required": false, "displayName": "Batch Column",
      "descr": "The cell information column that says which sample or batch each cell came from. Differences between batches are removed. Leave blank if all cells are one batch."},
     {"name": "labelColumn", "type": "text", "required": false, "displayName": "Cell Type Column",

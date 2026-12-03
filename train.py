@@ -221,7 +221,8 @@ def _prediction_dir() -> Path:
         {"name": "countsFile", "type": "file", "extension": ["h5ad", "h5", "zip"], "required": True,
          "displayName": "Count Matrix",
          "descr": "Your single-cell data: an .h5ad file, a 10x Genomics .h5 file, or a zipped 10x folder with the matrix, "
-                  "barcodes and features files. It must hold raw counts. Up to 5 GB. Genes must be named the same way "
+                  "barcodes and features files. It must hold raw counts. Up to 5 GB, and a file that expands to more than "
+                  "5 GB when loaded (compressed matrices do) is refused. Genes must be named the same way "
                   "as in the data the model was trained on."},
         {"name": "batchColumn", "type": "text", "required": False, "displayName": "Batch Column",
          "descr": "The cell information column that says which sample or batch each cell came from."},

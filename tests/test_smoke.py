@@ -149,6 +149,66 @@ def test_build_job_refuses_what_the_built_in_staging_refuses(tmp_path):
     assert job["input_format"] == "h5ad" and job["batch_column"] == "sample" and job["label_column"] is None
 
 
+def _hdf5_of_logical_size(path: Path, nbytes: int) -> Path:
+    """An .h5ad-named HDF5 file whose one dataset expands to nbytes but holds nothing: an unallocated chunked dataset costs a
+    few KB on disk, which is how a highly compressible upload looks to the size check (it reads shapes only)."""
+    import h5py
+
+    with h5py.File(path, "w") as fh:
+        fh.create_dataset("X/data", shape=(nbytes // 4,), dtype="float32", chunks=(1 << 20,), compression="gzip")
+    return path
+
+
+def _zipped_mtx_declaring(path: Path, entries: int) -> Path:
+    """A zip whose matrix.mtx holds only its header, which declares `entries` nonzeros: the size check reads the header."""
+    import zipfile
+
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("matrix.mtx", f"%%MatrixMarket matrix coordinate integer general\n100 100 {entries}\n")
+    return path
+
+
+@pytest.mark.parametrize("keep_protein", [False, True])
+@pytest.mark.parametrize(
+    ("make", "size_in_cap_multiples"),
+    [
+        (_hdf5_of_logical_size, 1.5),  # 9 GiB: under the shared 60 GiB guard, over what a 24 GiB pod can hold
+        (_hdf5_of_logical_size, 9.0),  # 54 GiB: just under the shared guard
+        (lambda path, nbytes: _zipped_mtx_declaring(path, nbytes // 24), 1.5),  # entries x 24 bytes, as mmread holds them
+    ],
+    ids=["hdf5-1.5x", "hdf5-9x", "mtx-1.5x"],
+)
+def test_loading_refuses_inputs_that_would_not_fit_the_pod(tmp_path, make, size_in_cap_multiples, keep_protein):
+    """The shared guards allow 60 GiB of expanded input; this tool's pod has 24 GiB, so the tool passes its own cap to every
+    load (scvi_run.load_input: integrate and map_query both go through it)."""
+    nbytes = int(size_in_cap_multiples * scvi_run.MAX_LOGICAL_BYTES)
+    assert nbytes < scvi_run.scio.HDF5_MAX_LOGICAL_BYTES  # the shared guard alone would have accepted it
+    path = make(tmp_path / ("big.h5ad" if make is _hdf5_of_logical_size else "big.zip"), nbytes)
+    job = scvi_run.build_job(str(path), {}, {})
+    with pytest.raises(scvi_run.InputError, match="limit"):
+        scvi_run.load_input(job, keep_protein=keep_protein)
+
+
+def test_a_normal_input_loads_through_the_capped_path(tmp_path):
+    good = _make_fixture(False, tmp_path / "x.h5ad")
+    original, working = scvi_run.load_input(scvi_run.build_job(str(good), {}, {}), keep_protein=False)
+    assert original.n_obs == working.n_obs == 360
+
+
+def test_every_load_goes_through_the_one_capped_helper():
+    """integrate and map_query must not call singlecell_io.load_job_input directly: that would skip the pod's cap."""
+    import ast
+
+    tree = ast.parse((ROOT / "scvi_run.py").read_text())
+    for fn in ast.walk(tree):
+        if not isinstance(fn, ast.FunctionDef) or fn.name == "load_input":
+            continue
+        for call in ast.walk(fn):
+            if isinstance(call, ast.Call) and getattr(call.func, "attr", getattr(call.func, "id", "")) == "load_job_input":
+                pytest.fail(f"{fn.name} calls load_job_input directly; use load_input")
+    assert any(isinstance(n, ast.FunctionDef) and n.name == "load_input" for n in tree.body)
+
+
 def test_predictor_files_land_beside_predictions_csv(tmp_path, monkeypatch):
     monkeypatch.setenv("TAMARIND_PREDICTIONS_FILE", str(tmp_path / "out" / "predictions.csv"))
     assert train._prediction_dir() == tmp_path / "out"

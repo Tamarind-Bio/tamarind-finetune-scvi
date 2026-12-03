@@ -20,6 +20,8 @@ What changed relative to the built-in script (each is listed again in the README
     fixed-epoch runs too (scvi-tools only evaluates validation when early stopping is on).
   * map_query() serves a model trained here from a weights directory (reference=None path only); the four public
     reference models of the built-in scvi-reference-mapping tool are not part of this repo.
+  * integrate() and map_query() load the count matrix through load_input(), which passes MAX_LOGICAL_BYTES (5 GiB of expanded
+    input, sized to the 24Gi pod) to singlecell_io.load_job_input; the built-in passes no cap and keeps the shared 60 GiB one.
   * history.json, the main()/CLI wrapper and the exit-2 input-error marker are not carried over.
 """
 import json
@@ -276,6 +278,12 @@ SCVI_DEFAULT_EPOCHS = 200        # get_inputs.SCVI_DEFAULT_EPOCHS: the "Training
 SCVI_MAPPING_EPOCHS = 100        # get_inputs.SCVI_MAPPING_EPOCHS == MAPPING_AUTO_EPOCHS
 SCVI_MAX_EPOCHS = 1000
 MAX_INPUT_BYTES = 5 * 1024**3    # singlecell_inputs.SINGLECELL_MAX_INPUT_BYTES
+# What the file may expand to when loaded: an HDF5 file's uncompressed dataset bytes, or 24 bytes per declared MTX entry. NOT in
+# the built-in (review round 2), which leaves singlecell_io's shared 60 GiB guards in force on a 24Gi pod. Measured on scVI
+# (tracemalloc over a whole integrate(), CPU, 1 epoch, synthetic counts with ~2,000 nonzeros a cell): the peak of numpy/scipy
+# buffers is 4.0 x the expanded size (4.09 at 185 MB, 4.02 at 553 MB), before the ~0.5 GB of Python and torch and the GPU's host
+# memory. So 5 GiB is about 20 GiB at the peak; 6 GiB already fills the pod.
+MAX_LOGICAL_BYTES = 5 * 1024**3
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -346,6 +354,12 @@ def mapping_settings(values):
     return {"max_epochs": whole_number(values.get("epochs"), SCVI_MAPPING_EPOCHS, 1, SCVI_MAX_EPOCHS, "Training passes")}
 
 
+def load_input(job, keep_protein):
+    """singlecell_io.load_job_input with this tool's pod-sized cap, checked from the file's headers before anything is read.
+    Every load goes through here (integrate and map_query); the pin calls load_job_input with no cap of its own."""
+    return scio.load_job_input(job, keep_protein=keep_protein, max_bytes=MAX_LOGICAL_BYTES)
+
+
 def build_job(counts_path, values, settings, columns=("geneColumn", "countsLayer", "labelColumn", "batchColumn")):
     """The dict the built-in runner reads from sc_input/job.json (singlecell_inputs.stage_singlecell_input).
 
@@ -412,7 +426,7 @@ def integrate(job, out_dir, tool="scvi", hooks=None):
     settings = job.get("settings") or {}
     started = time.time()
 
-    original, working = scio.load_job_input(job, keep_protein=True)
+    original, working = load_input(job, keep_protein=True)
     counts_source = working.uns.get("tamarind_counts_source", "X")
     working = _set_gene_names(working, job.get("gene_column"))
     proteins = working.obsm.get(scio.PROTEIN_OBSM_KEY)
@@ -657,7 +671,7 @@ def map_query(job, out_dir, ref_dir, tool="scvi-inference"):
     scvi_cls = {"scVI": scvi.model.SCVI, "scANVI": scvi.model.SCANVI, "totalVI": scvi.model.TOTALVI}[model_type]
     setup = _registry_setup(ref_dir)
 
-    original, working = scio.load_job_input(job, keep_protein=model_type == "totalVI")
+    original, working = load_input(job, keep_protein=model_type == "totalVI")
     counts_source = working.uns.get("tamarind_counts_source", "X")
     working = _set_gene_names(working, job.get("gene_column"))
     if model_type == "totalVI":

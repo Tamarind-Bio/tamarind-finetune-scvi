@@ -27,7 +27,7 @@ nearest labelled neighbours.
 **Input formats.** `countsFile`: an `.h5ad` file (AnnData, cells x genes), a 10x Genomics `.h5` file
 (`filtered_feature_bc_matrix.h5`), or a `.zip` of a 10x MTX folder (`matrix.mtx(.gz)`, `barcodes.tsv(.gz)`,
 `features.tsv(.gz)` or `genes.tsv(.gz)`). It must hold **raw integer counts**: in `X`, in the layer named by *Counts Layer*,
-in `layers["counts"]`, or in `.raw`. Up to 5 GB. A batch or cell type column is a column of `obs` (a blank cell type means
+in `layers["counts"]`, or in `.raw`. Up to 5 GB, and a file that expands to more than 5 GB when loaded (compressed matrices do) is refused. A batch or cell type column is a column of `obs` (a blank cell type means
 "unlabelled": scANVI learns from the labelled cells and predicts all of them). Gene IDs are used as named, or from the `var`
 column named by *Gene Name Column*; versioned Ensembl IDs lose their `.N` suffix; genes sharing an ID are summed.
 
@@ -103,6 +103,13 @@ Only changes the platform forces or that tracking needs:
 - **Metrics through `tm.log`** from a Lightning callback instead of `history.json` after training; the registered model comes from
   `tm.checkpoint` (one checkpoint, at the end) instead of the `out/model` folder.
 - **Resources** are the built-in's (T4, 24Gi, 4 CPUs); timeout 16 h (the built-in default hard timeout; the platform allows 24).
+- **Expanded size capped at 5 GB.** The shared single-cell loader refuses a file that expands past 60 GB, far over this tool's 24Gi pod,
+  and the built-in passes no cap of its own, so a compressed matrix that expands to 5 to 60 GB was accepted and could not fit the
+  pod once its copies were made. `scvi_run.load_input` (training and the predictor) passes a 5 GB cap, checked from the file's headers before anything is
+  read: an HDF5 file's uncompressed dataset bytes, or 24 bytes per entry declared by a zipped MTX. Measured on scVI (CPU, 1 epoch,
+  synthetic counts of about 2,000 nonzeros a cell): the peak of array allocations over a whole run is 4.0 x the expanded size, so
+  5 GB is about 20 GB of the 24 GB pod and 6 GB would fill it. The totalVI and scANVI paths and a GPU run were not measured. A file under the
+  cap behaves exactly as before.
 - **Left out:** the job-page viewer store (`results.zarr.zip`) and `history.json`, which are keyed to built-in job types and the
   old curve reader; the input checks that the built-in does in its staging step
   (extension, 5 GB, settings ranges) run in the script instead.
