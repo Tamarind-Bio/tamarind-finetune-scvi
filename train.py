@@ -259,7 +259,14 @@ class ScviMapper:
             scvi_run.map_query(job, str(out_dir), str(self.weights))
         except scvi_run.InputError as exc:
             raise RuntimeError(str(exc)) from exc  # the SDK fails the job with the exception text
-        table = pd.read_csv(out_dir / "cells.csv", dtype={"cell_id": str})
+        # Ids and class names are read as the strings that were written ("01" stays "01"; a class called "NA" or "null" is not
+        # a missing value); only the coordinates and scores are parsed as numbers.
+        table = pd.read_csv(out_dir / "cells.csv", dtype=str, keep_default_na=False)
+        for column in table.columns:
+            if column in ("umap_1", "umap_2") or column.endswith("_label_score"):
+                table[column] = pd.to_numeric(table[column], errors="coerce")
+            else:
+                table[column] = table[column].where(table[column] != "", None)
         for column in ("umap_1", "umap_2"):  # the layout is skipped for 15 cells or fewer, and above 1M
             if column not in table.columns:
                 table[column] = None

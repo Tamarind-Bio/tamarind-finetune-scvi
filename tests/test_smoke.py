@@ -304,6 +304,41 @@ def test_predictor_files_land_beside_predictions_csv(tmp_path, monkeypatch):
     assert train._prediction_dir() == tmp_path / "run"
 
 
+def test_predictor_returns_ids_and_class_names_as_the_strings_that_were_written(tmp_path, monkeypatch):
+    """review round 7: cells.csv was read with default NA parsing, so a class called NA or null came back as None, "01" came back
+    as 1, and a score or coordinate must still be a number (a blank coordinate is None)."""
+    run_dir = tmp_path / "predict"
+    run_dir.mkdir()
+    (run_dir / "cells.csv").write_text(
+        "cell_id,umap_1,umap_2,scvi_label,scvi_label_score\n"
+        "NA,0.5,1.5,NA,1.0\n"
+        "007,,,01,0.75\n"
+        "null,2.5,3.5,null,0.5\n"
+    )
+    monkeypatch.delenv("TAMARIND_PREDICTIONS_FILE", raising=False)
+    monkeypatch.setenv("TAMARIND_RUN_DIR", str(run_dir))
+    monkeypatch.setattr(scvi_run, "mapping_settings", lambda values: {})
+    monkeypatch.setattr(scvi_run, "build_job", lambda *args, **kwargs: object())
+    monkeypatch.setattr(scvi_run, "map_query", lambda *args, **kwargs: None)
+    mapper = train.ScviMapper.__new__(train.ScviMapper)
+    mapper.weights = tmp_path
+    rows = mapper.predict({"countsFile": str(tmp_path / "query.h5ad")})
+    assert [r["cell_id"] for r in rows] == ["NA", "007", "null"]
+    assert [r["scvi_label"] for r in rows] == ["NA", "01", "null"]
+    assert [r["scvi_label_score"] for r in rows] == [1.0, 0.75, 0.5]
+    assert [r["umap_1"] for r in rows] == [0.5, None, 2.5]
+
+
+def test_the_totalvi_reference_labels_keep_na_like_class_names(tmp_path):
+    """review round 7: a reference cell type called NA or null reached the nearest-neighbour vote as a missing value."""
+    pd.DataFrame({"label": ["NA", "null", "NA", "None"]}).to_csv(tmp_path / scvi_run.REFERENCE_LABELS, index=False)
+    labels = scvi_run._reference_labels(str(tmp_path))
+    assert list(labels) == ["NA", "null", "NA", "None"]
+    latent = np.array([[0.0, 0.0], [1.0, 1.0], [0.1, 0.1], [5.0, 5.0]], dtype=np.float32)
+    voted, scores = scvi_run._knn_labels(latent, labels, np.array([[0.05, 0.05]], dtype=np.float32), k=3)
+    assert list(voted) == ["NA"] and scores[0] == pytest.approx(2 / 3)
+
+
 def test_input_errors_reach_the_job_log(tmp_path, monkeypatch):
     monkeypatch.setenv("TAMARIND_RUN_DIR", str(tmp_path / "run"))
     monkeypatch.setenv("TAMARIND_HYPERPARAMETERS", "")

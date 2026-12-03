@@ -259,8 +259,8 @@ def _read_mtx_zip(path):
             raise InputError(f"Could not unpack the zip: {_short(exc)}")
         check_mtx_dimensions(paths[0])
         mat = scipy.io.mmread(paths[0])
-        cells = pd.read_csv(paths[1], sep="\t", header=None, dtype=str)
-        feats = pd.read_csv(paths[2], sep="\t", header=None, dtype=str)
+        cells = pd.read_csv(paths[1], sep="\t", header=None, dtype=str, keep_default_na=False)
+        feats = pd.read_csv(paths[2], sep="\t", header=None, dtype=str, keep_default_na=False)
     mat = sp.csr_matrix(mat).T.tocsr()  # 10x stores genes x cells
     if mat.shape != (len(cells), len(feats)):
         raise InputError(

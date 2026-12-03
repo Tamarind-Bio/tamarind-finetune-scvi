@@ -184,6 +184,12 @@ def _predict(model, adata):
     return np.asarray(labels).astype(str), _soft_max(probs)
 
 
+def _reference_labels(ref_dir):
+    """The class names saved with a totalVI reference, as the strings that were written: a type called "NA" or "null" is a
+    class, not a missing value, and none may reach the vote as NaN (it would sort badly or come out as the label "nan")."""
+    return pd.read_csv(os.path.join(ref_dir, REFERENCE_LABELS), dtype=str, keep_default_na=False)["label"].values
+
+
 def _knn_labels(ref_latent, ref_labels, query_latent, k=LABEL_NEIGHBORS):
     """Majority label of each query cell's k nearest reference cells, with the agreeing fraction as its score."""
     from sklearn.neighbors import NearestNeighbors
@@ -800,8 +806,7 @@ def map_query(job, out_dir, ref_dir, tool="scvi-inference"):
     if model_type == "scANVI":
         labels, scores = _predict(model, working)
     elif os.path.exists(os.path.join(ref_dir, REFERENCE_LATENT)):
-        ref_labels = pd.read_csv(os.path.join(ref_dir, REFERENCE_LABELS), dtype=str)["label"].values
-        labels, scores = _knn_labels(np.load(os.path.join(ref_dir, REFERENCE_LATENT)), ref_labels, embedding)
+        labels, scores = _knn_labels(np.load(os.path.join(ref_dir, REFERENCE_LATENT)), _reference_labels(ref_dir), embedding)
 
     reference_summary = {"reference_cells": info.get("cells")}
     summary = scio.write_outputs(
