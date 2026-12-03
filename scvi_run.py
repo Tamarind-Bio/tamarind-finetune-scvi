@@ -23,7 +23,8 @@ What changed relative to the built-in script (each is listed again in the README
   * integrate() and map_query() load the count matrix through load_input(), which passes MAX_LOGICAL_BYTES (5 GiB of expanded
     input, sized to the 24Gi pod) to singlecell_io.load_job_input; the built-in passes no cap and keeps the shared 60 GiB one.
     Before that load it also reads what variable-length HDF5 values and a zip's members really expand to (check_vlen_payloads,
-    check_zip_expansion), which the shared header checks cannot see.
+    check_zip_expansion), which the shared header checks cannot see, and the loader's dense antibody-capture table is refused
+    when cells x protein features x 12 bytes passes the same cap (capped_protein_counts replaces singlecell_io.protein_counts).
   * history.json, the main()/CLI wrapper and the exit-2 input-error marker are not carried over.
 """
 import json
@@ -421,6 +422,33 @@ def load_input(job, keep_protein):
     elif fmt == "mtx_zip":
         check_zip_expansion(job["input_path"], limit)
     return scio.load_job_input(job, keep_protein=keep_protein, max_bytes=limit)
+
+
+# singlecell_io.protein_counts turns the antibody-capture columns into a dense float32 table (cells x proteins), which the stored
+# bytes do not predict: a sparse column block with many protein features costs the same as a full one. Measured (tracemalloc,
+# 4,000 to 20,000 cells x 200 to 2,000 proteins): the conversion peaks at 8 bytes a cell-protein pair for 4-byte counts and 12 for
+# 8-byte counts, on top of the stored columns, which the cap above already counts (a realistic dense CITE-seq block peaked at 2.1
+# to 2.4 x its stored bytes). The cap is checked on the pairs, from the loaded matrix, before the table is built.
+PROTEIN_BYTES_PER_PAIR = 12
+_shared_protein_counts = scio.protein_counts
+
+
+def capped_protein_counts(adata, feature_type=scio.PROTEIN_FEATURE_TYPE):
+    """singlecell_io.protein_counts, refused first when the dense table it builds would pass this tool's cap. The loader calls
+    protein_counts through its module global, so scvi_run replaces that name with this function (see below): every call, in
+    load_job_input's two branches, goes through the one rule."""
+    mask = scio.protein_counts_mask(adata, feature_type)
+    if mask is not None:
+        pairs = int(adata.n_obs) * int(mask.sum())
+        if pairs * PROTEIN_BYTES_PER_PAIR > MAX_LOGICAL_BYTES:
+            raise InputError(
+                f"The file has {adata.n_obs:,} cells x {int(mask.sum()):,} antibody-capture (protein) features, which takes about "
+                f"{pairs * PROTEIN_BYTES_PER_PAIR / 1024**3:.0f} GB as a dense table, over this tool's "
+                f"{MAX_LOGICAL_BYTES / 1024**3:.0f} GB limit. Keep only the protein features you need and upload it again.")
+    return _shared_protein_counts(adata, feature_type)
+
+
+scio.protein_counts = capped_protein_counts
 
 
 def build_job(counts_path, values, settings, columns=("geneColumn", "countsLayer", "labelColumn", "batchColumn")):

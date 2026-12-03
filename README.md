@@ -113,8 +113,12 @@ Only changes the platform forces or that tracking needs:
   HDF5 values (cell ids and other text; charged 64 bytes plus their length, where the shared check charges a flat 64), and the three
   members of a zipped MTX folder, decompressed and counted without writing (the shared check reads only the matrix's declared entries
   and lets the members expand to 60 GB). The zipped members share the 5 GB as text, so a matrix declaring close to 5 GB / 24 bytes
-  entries can fail that count. Not looked into: strings inside HDF5 compound types, and files crafted to share one string between
-  many elements.
+  entries can fail that count. Antibody-capture (protein) features are turned into a dense cells x proteins table by the shared
+  loader; a protein block that is sparse on disk costs as much as a full one, so the loader's call is refused first when
+  cells x protein features x 12 bytes (the measured peak: 8 bytes a pair for 4-byte counts, 12 for 8-byte) passes the same 5 GB.
+  A realistic dense CITE-seq block peaked at 2.1 to 2.4 x its stored bytes, which the cap already counts, so this only binds
+  on files with an unusually large number of protein features. Not looked into: strings inside HDF5 compound types, and files
+  crafted to share one string between many elements.
 - **Left out:** the job-page viewer store (`results.zarr.zip`) and `history.json`, which are keyed to built-in job types and the
   old curve reader; the input checks that the built-in does in its staging step
   (extension, 5 GB, settings ranges) run in the script instead.

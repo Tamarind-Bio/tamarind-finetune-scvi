@@ -237,6 +237,34 @@ def test_loading_counts_what_variable_length_values_and_zip_members_expand_to(tm
         scvi_run.load_input(job, keep_protein=False)
 
 
+def _cite_file(path: Path, cells: int, proteins: int) -> Path:
+    """A sparse CITE-seq matrix: 3 genes and `proteins` antibody-capture features, one nonzero count a cell, so the stored
+    bytes are tiny while the dense cells x proteins table the loader builds is not."""
+    import anndata
+    import scipy.sparse as sp
+
+    rows = np.arange(cells)
+    matrix = sp.csr_matrix((np.ones(cells, dtype=np.float32), (rows, rows % (3 + proteins))), shape=(cells, 3 + proteins))
+    var = pd.DataFrame({"feature_types": ["Gene Expression"] * 3 + ["Antibody Capture"] * proteins},
+                       index=[f"g{i}" for i in range(3)] + [f"CD{i}_protein" for i in range(proteins)])
+    anndata.AnnData(X=matrix, obs=pd.DataFrame(index=[f"c{i}" for i in range(cells)]), var=var).write_h5ad(path, compression="gzip")
+    return path
+
+
+def test_loading_refuses_a_dense_protein_table_the_stored_bytes_do_not_show(tmp_path, monkeypatch):
+    """1,000 cells x 1,000 protein features is a few KB on disk and 1M pairs as the dense float32 table singlecell_io builds
+    (12 bytes a pair at the measured peak): over an 8 MiB cap it is refused before the table exists."""
+    monkeypatch.setattr(scvi_run, "MAX_LOGICAL_BYTES", _SMALL_CAP)
+    big = _cite_file(tmp_path / "wide.h5ad", 1000, 1000)
+    job = scvi_run.build_job(str(big), {}, {})
+    scvi_run.scio.check_input_limits(job, max_bytes=_SMALL_CAP)  # every stored-size check accepts it: that is the gap
+    with pytest.raises(scvi_run.InputError, match="antibody-capture.*limit"):
+        scvi_run.load_input(job, keep_protein=True)
+    ok = _cite_file(tmp_path / "narrow.h5ad", 1000, 50)  # 50k pairs: well under the cap, loads
+    _original, working = scvi_run.load_input(scvi_run.build_job(str(ok), {}, {}), keep_protein=True)
+    assert working.obsm[scvi_run.scio.PROTEIN_OBSM_KEY].shape == (1000, 50)
+
+
 def test_small_variable_length_values_and_zip_members_are_not_refused(tmp_path):
     scvi_run.check_vlen_payloads(str(_hdf5_with_long_strings(tmp_path / "ok.h5ad", 3, 1000)), _SMALL_CAP)
     ok = _zip_of(tmp_path / "ok.zip", {"matrix.mtx.gz": _MTX_HEAD, "barcodes.tsv": b"c1\nc2\nc3\n", "features.tsv.gz": b"g1\ng2\ng3\n"})
