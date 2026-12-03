@@ -22,6 +22,8 @@ What changed relative to the built-in script (each is listed again in the README
     reference models of the built-in scvi-reference-mapping tool are not part of this repo.
   * integrate() and map_query() load the count matrix through load_input(), which passes MAX_LOGICAL_BYTES (5 GiB of expanded
     input, sized to the 24Gi pod) to singlecell_io.load_job_input; the built-in passes no cap and keeps the shared 60 GiB one.
+    Before that load it also reads what variable-length HDF5 values and a zip's members really expand to (check_vlen_payloads,
+    check_zip_expansion), which the shared header checks cannot see.
   * history.json, the main()/CLI wrapper and the exit-2 input-error marker are not carried over.
 """
 import json
@@ -354,10 +356,71 @@ def mapping_settings(values):
     return {"max_epochs": whole_number(values.get("epochs"), SCVI_MAPPING_EPOCHS, 1, SCVI_MAX_EPOCHS, "Training passes")}
 
 
+def check_vlen_payloads(path, limit):
+    """Refuse an HDF5 file whose variable-length datasets (strings: cell ids, metadata) expand past `limit` in total with the
+    other datasets. singlecell_io charges each such element a flat 64 bytes, which undercounts long values, and the payload
+    sits uncompressed in the file's heap (a 20 MB payload gave a 20 MB file with gzip on), so it is read here, in slices
+    with early exit: each element costs 64 bytes plus its length. Compound types holding strings are not looked into."""
+    import h5py
+    import numpy as np
+
+    spare = limit - scio.check_hdf5_logical_size(path, limit=limit)  # flat charges; raises the shared message past the cap
+    found = []
+    try:
+        with h5py.File(path, "r") as fh:
+            fh.visititems(lambda _, obj: found.append(obj) if isinstance(obj, h5py.Dataset) and obj.dtype.kind == "O" else None)
+            for ds in found:
+                rows = 1 if ds.shape == () else ds.shape[0]
+                for start in range(0, rows, 4096):
+                    chunk = ds[()] if ds.shape == () else ds[start:start + 4096]
+                    for item in np.ravel(chunk):
+                        spare -= item.nbytes if isinstance(item, np.ndarray) else len(item) if isinstance(item, (bytes, str)) else 0
+                    if spare < 0:
+                        raise InputError(
+                            f"The file's text and other variable-length values (cell ids, metadata) expand past this tool's "
+                            f"{limit / 1024**3:.0f} GB limit when loaded. Shorten or drop long text columns and upload it again.")
+    except OSError as exc:
+        raise InputError(f"Could not read {os.path.basename(path)} as an HDF5 file: {scio._short(exc)}")
+
+
+def check_zip_expansion(path, limit):
+    """Refuse a zipped MTX folder whose three members together expand past `limit` of text, counted while decompressing (no
+    file is written). singlecell_io charges only matrix.mtx's declared entries before loading and lets the members expand to
+    60 GiB while extracting; a small matrix beside a huge compressed barcodes or features file got through. A damaged zip is
+    left for the loader to report."""
+    import gzip
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = [i.filename for i in zf.infolist() if not i.is_dir()]
+            members = [scio._zip_member(names, "matrix.mtx"), scio._zip_member(names, "barcodes.tsv"),
+                       scio._zip_member(names, "features.tsv") or scio._zip_member(names, "genes.tsv")]  # the loader's choice
+            spare = limit
+            for member in filter(None, members):
+                with zf.open(member) as raw:
+                    source = gzip.GzipFile(fileobj=raw) if member.endswith(".gz") else raw
+                    while chunk := source.read(16 * 1024**2):
+                        spare -= len(chunk)
+                        if spare < 0:
+                            raise InputError(f"The zip's files expand to more than this tool's {limit / 1024**3:.0f} GB limit "
+                                             "when unpacked. Subset the cells or upload an .h5ad file instead.")
+    except (OSError, EOFError, zipfile.BadZipFile):
+        return
+
+
 def load_input(job, keep_protein):
-    """singlecell_io.load_job_input with this tool's pod-sized cap, checked from the file's headers before anything is read.
-    Every load goes through here (integrate and map_query); the pin calls load_job_input with no cap of its own."""
-    return scio.load_job_input(job, keep_protein=keep_protein, max_bytes=MAX_LOGICAL_BYTES)
+    """singlecell_io.load_job_input with this tool's pod-sized cap. Every load goes through here (integrate and map_query); the
+    pin calls load_job_input with no cap of its own. The headers are checked first (cheap), then what the file really expands
+    to: variable-length HDF5 payloads, or the zip's members while decompressing; then the load."""
+    limit = MAX_LOGICAL_BYTES
+    scio.check_input_limits(job, max_bytes=limit)
+    fmt = job.get("input_format") or scio.detect_format(job["input_path"])
+    if fmt in ("h5ad", "10x_h5"):
+        check_vlen_payloads(job["input_path"], limit)
+    elif fmt == "mtx_zip":
+        check_zip_expansion(job["input_path"], limit)
+    return scio.load_job_input(job, keep_protein=keep_protein, max_bytes=limit)
 
 
 def build_job(counts_path, values, settings, columns=("geneColumn", "countsLayer", "labelColumn", "batchColumn")):

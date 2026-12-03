@@ -109,7 +109,12 @@ Only changes the platform forces or that tracking needs:
   read: an HDF5 file's uncompressed dataset bytes, or 24 bytes per entry declared by a zipped MTX. Measured on scVI (CPU, 1 epoch,
   synthetic counts of about 2,000 nonzeros a cell): the peak of array allocations over a whole run is 4.0 x the expanded size, so
   5 GB is about 20 GB of the 24 GB pod and 6 GB would fill it. The totalVI and scANVI paths and a GPU run were not measured. A file under the
-  cap behaves exactly as before.
+  cap behaves exactly as before. Two sizes the headers do not show are read before loading: the real length of variable-length
+  HDF5 values (cell ids and other text; charged 64 bytes plus their length, where the shared check charges a flat 64), and the three
+  members of a zipped MTX folder, decompressed and counted without writing (the shared check reads only the matrix's declared entries
+  and lets the members expand to 60 GB). The zipped members share the 5 GB as text, so a matrix declaring close to 5 GB / 24 bytes
+  entries can fail that count. Not looked into: strings inside HDF5 compound types, and files crafted to share one string between
+  many elements.
 - **Left out:** the job-page viewer store (`results.zarr.zip`) and `history.json`, which are keyed to built-in job types and the
   old curve reader; the input checks that the built-in does in its staging step
   (extension, 5 GB, settings ranges) run in the script instead.

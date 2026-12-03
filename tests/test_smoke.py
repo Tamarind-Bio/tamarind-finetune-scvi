@@ -189,6 +189,62 @@ def test_loading_refuses_inputs_that_would_not_fit_the_pod(tmp_path, make, size_
         scvi_run.load_input(job, keep_protein=keep_protein)
 
 
+def _hdf5_with_long_strings(path: Path, count: int, each: int) -> Path:
+    """`count` variable-length strings of `each` bytes: the flat 64 bytes an element is charged undercounts them, and the
+    payload is stored uncompressed in the file's heap, so the file is as large as the payload."""
+    import h5py
+    import numpy as np
+
+    with h5py.File(path, "w") as fh:
+        fh.create_dataset("obs/_index", data=np.array(["a" * each] * count, dtype=object), dtype=h5py.string_dtype())
+    return path
+
+
+def _zip_of(path: Path, members: dict) -> Path:
+    """A zip of the named members: bytes are stored as given and gzipped when the name ends in .gz."""
+    import gzip
+    import zipfile
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in members.items():
+            zf.writestr(name, gzip.compress(data) if name.endswith(".gz") else data)
+    return path
+
+
+_MTX_HEAD = b"%%MatrixMarket matrix coordinate integer general\n3 3 3\n1 1 1\n2 2 1\n3 3 1\n"
+_SMALL_CAP = 8 * 1024**2
+_BARCODES_OVER_CAP = b"AAACCTGAGAAACCAT-1\n" * (_SMALL_CAP // 19 + 1)  # expands past the cap, compresses to a few KB
+
+
+@pytest.mark.parametrize(
+    ("name", "build"),
+    [
+        ("vlen-strings", lambda tmp: _hdf5_with_long_strings(tmp / "long.h5ad", 10, 1024**2)),  # 10 MiB of payload, 640 B flat
+        ("zip-gz-barcodes", lambda tmp: _zip_of(tmp / "bomb.zip", {"matrix.mtx": _MTX_HEAD, "barcodes.tsv.gz": _BARCODES_OVER_CAP,
+                                                                   "features.tsv": b"g1\ng2\ng3\n"})),
+        ("zip-plain-features", lambda tmp: _zip_of(tmp / "bomb.zip", {"matrix.mtx": _MTX_HEAD, "barcodes.tsv": b"c1\nc2\nc3\n",
+                                                                      "features.tsv": _BARCODES_OVER_CAP})),
+    ],
+)
+def test_loading_counts_what_variable_length_values_and_zip_members_expand_to(tmp_path, monkeypatch, name, build):
+    """The header checks cannot see these: a long-string HDF5 file charges 64 bytes an element, and a zip's header check reads
+    only matrix.mtx's declared entries. Both are read for their real size before anything loads (cap shrunk to 8 MiB)."""
+    monkeypatch.setattr(scvi_run, "MAX_LOGICAL_BYTES", _SMALL_CAP)
+    path = build(tmp_path)
+    job = scvi_run.build_job(str(path), {}, {})
+    scvi_run.scio.check_input_limits(job, max_bytes=_SMALL_CAP)  # the shared header checks accept it: that is the gap
+    with pytest.raises(scvi_run.InputError, match="limit"):
+        scvi_run.load_input(job, keep_protein=False)
+
+
+def test_small_variable_length_values_and_zip_members_are_not_refused(tmp_path):
+    scvi_run.check_vlen_payloads(str(_hdf5_with_long_strings(tmp_path / "ok.h5ad", 3, 1000)), _SMALL_CAP)
+    ok = _zip_of(tmp_path / "ok.zip", {"matrix.mtx.gz": _MTX_HEAD, "barcodes.tsv": b"c1\nc2\nc3\n", "features.tsv.gz": b"g1\ng2\ng3\n"})
+    scvi_run.check_zip_expansion(str(ok), _SMALL_CAP)
+    original, working = scvi_run.load_input(scvi_run.build_job(str(ok), {}, {}), keep_protein=False)
+    assert original.shape == (3, 3)
+
+
 def test_a_normal_input_loads_through_the_capped_path(tmp_path):
     good = _make_fixture(False, tmp_path / "x.h5ad")
     original, working = scvi_run.load_input(scvi_run.build_job(str(good), {}, {}), keep_protein=False)
