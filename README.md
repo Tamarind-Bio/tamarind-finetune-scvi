@@ -118,8 +118,9 @@ Only changes the platform forces or that tracking needs:
   loader; a protein block that is sparse on disk costs as much as a full one, so the loader's call is refused first when
   cells x protein features x 12 bytes (the measured peak: 8 bytes a pair for 4-byte counts, 12 for 8-byte) passes the same 5 GB.
   A realistic dense CITE-seq block peaked at 2.1 to 2.4 x its stored bytes, which the cap already counts, so this only binds
-  on files with an unusually large number of protein features. Not looked into: strings inside HDF5 compound types, and files
-  crafted to share one string between many elements.
+  on files with an unusually large number of protein features. Not looked into: strings inside HDF5 compound types, files
+  crafted to share one string between many elements, and the transient parse peak (about 100 bytes a row) and the AnnData copies of
+  the cell index, which are not charged on top of the 64 bytes a row (tens of millions of cells in one zipped MTX can still be tight).
 - **Left out:** the job-page viewer store (`results.zarr.zip`) and `history.json`, which are keyed to built-in job types and the
   old curve reader; the input checks that the built-in does in its staging step
   (extension, 5 GB, settings ranges) run in the script instead.
