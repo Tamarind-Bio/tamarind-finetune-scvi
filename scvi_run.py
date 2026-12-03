@@ -385,10 +385,12 @@ def check_vlen_payloads(path, limit):
 
 
 def check_zip_expansion(path, limit):
-    """Refuse a zipped MTX folder whose three members together expand past `limit` of text, counted while decompressing (no
-    file is written). singlecell_io charges only matrix.mtx's declared entries before loading and lets the members expand to
-    60 GiB while extracting; a small matrix beside a huge compressed barcodes or features file got through. A damaged zip is
-    left for the loader to report."""
+    """Refuse a zipped MTX folder whose three members together expand past `limit`, counted while decompressing (no file is
+    written): the text bytes of all three, plus 64 bytes for each barcode and feature row (the loader parses those into Python
+    strings, as the HDF5 path charges variable-length elements; matrix.mtx becomes arrays and has no per-row charge).
+    singlecell_io charges only matrix.mtx's declared entries before loading and lets the members expand to 60 GiB while
+    extracting; a small matrix beside a huge compressed barcodes or features file got through. A damaged zip is left for the
+    loader to report."""
     import gzip
     import zipfile
 
@@ -398,11 +400,14 @@ def check_zip_expansion(path, limit):
             members = [scio._zip_member(names, "matrix.mtx"), scio._zip_member(names, "barcodes.tsv"),
                        scio._zip_member(names, "features.tsv") or scio._zip_member(names, "genes.tsv")]  # the loader's choice
             spare = limit
-            for member in filter(None, members):
+            for position, member in enumerate(members):
+                if member is None:
+                    continue
+                per_row = scio._VLEN_ITEM_BYTES if position else 0  # position 0 is matrix.mtx
                 with zf.open(member) as raw:
                     source = gzip.GzipFile(fileobj=raw) if member.endswith(".gz") else raw
                     while chunk := source.read(16 * 1024**2):
-                        spare -= len(chunk)
+                        spare -= len(chunk) + per_row * chunk.count(b"\n")
                         if spare < 0:
                             raise InputError(f"The zip's files expand to more than this tool's {limit / 1024**3:.0f} GB limit "
                                              "when unpacked. Subset the cells or upload an .h5ad file instead.")

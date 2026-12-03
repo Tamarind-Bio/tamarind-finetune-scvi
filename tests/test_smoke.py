@@ -222,6 +222,9 @@ _BARCODES_OVER_CAP = b"AAACCTGAGAAACCAT-1\n" * (_SMALL_CAP // 19 + 1)  # expands
         ("vlen-strings", lambda tmp: _hdf5_with_long_strings(tmp / "long.h5ad", 10, 1024**2)),  # 10 MiB of payload, 640 B flat
         ("zip-gz-barcodes", lambda tmp: _zip_of(tmp / "bomb.zip", {"matrix.mtx": _MTX_HEAD, "barcodes.tsv.gz": _BARCODES_OVER_CAP,
                                                                    "features.tsv": b"g1\ng2\ng3\n"})),
+        # 150,000 short barcodes: 3 bytes a row of text, but a Python string each once parsed (150,000 x 64 B > 8 MiB)
+        ("zip-many-short-rows", lambda tmp: _zip_of(tmp / "rows.zip", {"matrix.mtx": _MTX_HEAD, "barcodes.tsv": b"c1\n" * 150_000,
+                                                                       "features.tsv": b"g1\ng2\ng3\n"})),
         ("zip-plain-features", lambda tmp: _zip_of(tmp / "bomb.zip", {"matrix.mtx": _MTX_HEAD, "barcodes.tsv": b"c1\nc2\nc3\n",
                                                                       "features.tsv": _BARCODES_OVER_CAP})),
     ],

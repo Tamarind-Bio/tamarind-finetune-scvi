@@ -112,8 +112,9 @@ Only changes the platform forces or that tracking needs:
   cap behaves exactly as before. Two sizes the headers do not show are read before loading: the real length of variable-length
   HDF5 values (cell ids and other text; charged 64 bytes plus their length, where the shared check charges a flat 64), and the three
   members of a zipped MTX folder, decompressed and counted without writing (the shared check reads only the matrix's declared entries
-  and lets the members expand to 60 GB). The zipped members share the 5 GB as text, so a matrix declaring close to 5 GB / 24 bytes
-  entries can fail that count. Antibody-capture (protein) features are turned into a dense cells x proteins table by the shared
+  and lets the members expand to 60 GB). The zipped members share the 5 GB as text plus 64 bytes for each barcode and feature row (a
+  parsed row measured 63 bytes held and about 100 at the peak for short ids, against 7 to 21 bytes of text), so a matrix declaring
+  close to 5 GB / 24 bytes entries, or tens of millions of cells, can fail that count. Antibody-capture (protein) features are turned into a dense cells x proteins table by the shared
   loader; a protein block that is sparse on disk costs as much as a full one, so the loader's call is refused first when
   cells x protein features x 12 bytes (the measured peak: 8 bytes a pair for 4-byte counts, 12 for 8-byte) passes the same 5 GB.
   A realistic dense CITE-seq block peaked at 2.1 to 2.4 x its stored bytes, which the cap already counts, so this only binds
