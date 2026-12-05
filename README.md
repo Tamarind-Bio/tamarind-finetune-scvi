@@ -141,13 +141,13 @@ Weights: none. The Tamarind SDK (`tamarind-cli`, Apache-2.0) is installed from a
 ```bash
 # contract and settings tests only (what CI runs)
 uv run --python 3.12 --with pytest --with numpy --with pandas --with scipy --with anndata --with h5py \
-  --with https://github.com/Tamarind-Bio/tamarind-cli/archive/23aa8b33d5e0af24c53518a4eb9739329696eecf.tar.gz \
+  --with https://github.com/Tamarind-Bio/tamarind-cli/archive/c8aca7ebf7a488032334caa7f3eb719caeb75183.tar.gz \
   pytest tests -q
 # the real training and predictor paths too (about 3 minutes): add the image's pins
 uv run --python 3.12 --with pytest --with scvi-tools==1.4.2 --with scanpy==1.11.5 --with anndata==0.12.19 \
   --with scikit-misc==0.5.3 --with torch==2.15.0 --with "pandas<3" --with scipy==1.17.1 --with pynndescent==0.6.0 \
   --with umap-learn==0.5.12 --with scikit-learn==1.9.1 --with h5py \
-  --with https://github.com/Tamarind-Bio/tamarind-cli/archive/23aa8b33d5e0af24c53518a4eb9739329696eecf.tar.gz \
+  --with https://github.com/Tamarind-Bio/tamarind-cli/archive/c8aca7ebf7a488032334caa7f3eb719caeb75183.tar.gz \
   pytest tests -q
 python dev/check_conformance.py tamarind_run --objective val/elbo:min --require-file tamarind_sidecar.json \
   --require-file model.pt --require-file tamarind_reference.json --source train.py

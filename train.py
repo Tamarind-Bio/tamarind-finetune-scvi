@@ -76,7 +76,10 @@ def main():
     try:
         settings = scvi_run.integrate_settings(values)
         job = scvi_run.build_job(counts, values, settings)
-        scvi_run.integrate(job, str(run_dir), tool="scvi", hooks=TrackingHooks(hp, settings))
+        summary = scvi_run.integrate(job, str(run_dir), tool="scvi", hooks=TrackingHooks(hp, settings))
+        # There are no pretrained weights (Dockerfile): every model trains from scratch, so what is recorded is the
+        # architecture, which the inputs decide (scVI, scANVI or totalVI) and only the run itself resolves.
+        tm.base_model(f"scvi-tools-{summary['model_type']}")
     except scvi_run.InputError as exc:
         # The built-in tool prints this with an exit-2 marker so the customer sees the message; a custom tool's
         # job log carries stderr.
