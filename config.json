@@ -7,11 +7,11 @@
   "inputs": [
     {"name": "countsFile", "type": "file", "extension": ["h5ad", "h5", "zip"], "required": true,
      "displayName": "Count Matrix",
-     "descr": "Your single-cell data: an .h5ad file, a 10x Genomics .h5 file, or a zipped 10x folder with the matrix, barcodes and features files. It must hold raw counts. Up to 5 GB, and a file that expands to more than 5 GB when loaded (compressed matrices do) is refused."},
+     "descr": "Your single-cell data: an .h5ad file, a 10x Genomics .h5 file, or a zipped 10x folder with the matrix, barcodes and features files. It must hold raw counts. Up to 5 GB, and a file that expands to more than 5 GB when loaded (compressed matrices do) is refused.", "example": "singlecell-pbmc-example.h5ad"},
     {"name": "batchColumn", "type": "text", "required": false, "displayName": "Batch Column",
      "descr": "The cell information column that says which sample or batch each cell came from. Differences between batches are removed. Leave blank if all cells are one batch."},
     {"name": "labelColumn", "type": "text", "required": false, "displayName": "Cell Type Column",
-     "descr": "The cell information column with known cell types. The model then learns these types and predicts a type for every cell, including cells left blank (with protein counts the model is totalVI, which keeps the types to label new cells later and does not label these cells). Leave blank to integrate without cell types."},
+     "descr": "The cell information column with known cell types. The model then learns these types and predicts a type for every cell, including cells left blank (with protein counts the model is totalVI, which keeps the types to label new cells later and does not label these cells). Leave blank to integrate without cell types.", "example": "cell_type"},
     {"name": "geneColumn", "type": "text", "required": false, "displayName": "Gene Name Column",
      "descr": "Leave blank to use the file's gene names. To use another gene name column instead, for example one holding Ensembl IDs, choose it here."},
     {"name": "countsLayer", "type": "text", "required": false, "displayName": "Counts Layer",
@@ -21,10 +21,10 @@
     {"name": "compareGroups", "type": "boolean", "default": false, "displayName": "Compare Two Groups",
      "descr": "Find the genes that differ between two groups of cells, such as two conditions or two cell types, after removing batch differences. Fill in the group column and the first group."},
     {"name": "conditionColumn", "type": "text", "required": false, "displayName": "Group Column",
-     "descr": "Used when comparing two groups: the cell information column that holds the groups to compare."},
+     "descr": "Used when comparing two groups: the cell information column that holds the groups to compare.", "conditionals": [{"otherSettingName": "compareGroups", "otherSettingValue": true, "checkType": "equals"}], "example": "cell_type"},
     {"name": "group1", "type": "text", "required": false, "displayName": "First Group",
-     "descr": "Used when comparing two groups: the value in the group column for the first group of cells."},
+     "descr": "Used when comparing two groups: the value in the group column for the first group of cells.", "conditionals": [{"otherSettingName": "compareGroups", "otherSettingValue": true, "checkType": "equals"}], "example": "CD14 monocyte"},
     {"name": "group2", "type": "text", "required": false, "displayName": "Second Group",
-     "descr": "Used when comparing two groups: the value in the group column for the second group. Leave blank to compare the first group with every other cell."}
+     "descr": "Used when comparing two groups: the value in the group column for the second group. Leave blank to compare the first group with every other cell.", "conditionals": [{"otherSettingName": "compareGroups", "otherSettingValue": true, "checkType": "equals"}], "example": "FCGR3A monocyte"}
   ]
 }
