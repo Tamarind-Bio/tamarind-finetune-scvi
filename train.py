@@ -41,6 +41,7 @@ OPTION_INPUTS = ("denoisedExpression", "compareGroups")
             200, 1, 1000,
             display_name="Training Passes",
             description="How many times training goes through all the cells. Used only when the training length is not automatic.",
+            conditionals=[{"otherSettingName": "autoEpochs", "checkType": "equals", "otherSettingValue": False}],
         ),
         "latentDims": tm.Int(
             10, 2, 100,
