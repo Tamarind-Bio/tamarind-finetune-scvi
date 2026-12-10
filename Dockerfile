@@ -16,7 +16,7 @@ RUN pip install --upgrade pip && pip install \
         "scvi-tools==1.4.2" "scanpy==1.11.5" "anndata==0.12.19" "scikit-misc==0.5.3" \
         "torch==2.15.0" "scikit-learn==1.9.1" "umap-learn==0.5.12" \
         "pynndescent==0.6.0" "scipy==1.17.1" "pandas<3" \
-        https://github.com/Tamarind-Bio/tamarind-cli/archive/c8aca7ebf7a488032334caa7f3eb719caeb75183.tar.gz
+        https://github.com/Tamarind-Bio/tamarind-cli/archive/554fe2fa18afdbae9002a812851482837d033a8c.tar.gz
 RUN python -c "import torch, scvi, scanpy, anndata, skmisc, tamarind; \
 flags = torch._C._cuda_getArchFlags(); print('torch', torch.__version__, 'cuda', torch.version.cuda, flags); \
 assert torch.version.cuda, 'CPU-only torch'; assert 'sm_75' in flags, flags; \
